@@ -36,6 +36,25 @@ local function GetClassHex(class)
     return classHex[class]
 end
 
+-- ── Icône du personnage (faction) ─────────────────────────────────
+
+local function FactionIcon(faction)
+    if     faction == "Horde"    then return ICON.HORDE
+    elseif faction == "Alliance" then return ICON.ALLIANCE
+    end
+end
+
+-- ── Tri des personnages (tables réutilisées entre appels) ─────────
+
+local list, totals = {}, {}
+
+local function ByTotal(a, b)
+    local ta, tb = totals[a], totals[b]
+    if ta ~= tb then return ta > tb end
+    if a.char ~= b.char then return (a.char or "") < (b.char or "") end
+    return (a.realm or "") < (b.realm or "")
+end
+
 -- ── Injection dans l'infobulle ────────────────────────────────────
 
 local function AppendInfo(tooltip, itemID)
@@ -60,10 +79,17 @@ local function AppendInfo(tooltip, itemID)
     local hasGuild   = guildTotal > 0 and showGuild
     if not hasChars and not hasWarband and not hasGuild then return end
 
-    -- Total pré-calculé (affiché dans l'en-tête "Owned by").
-    local preTotal = 0
+    -- Total par personnage (une seule passe) + total général de l'en-tête.
+    wipe(list); wipe(totals)
+    local n, preTotal = 0, 0
     for _, ce in pairs(entry.chars) do
-        preTotal = preTotal + (ce.bagCount or 0) + (ce.bankCount or 0) + (ce.mailCount or 0) + (ce.auctionCount or 0)
+        local total = (ce.bagCount or 0) + (ce.bankCount or 0) + (ce.mailCount or 0) + (ce.auctionCount or 0)
+        if total > 0 then
+            n = n + 1
+            list[n] = ce
+            totals[ce] = total
+            preTotal = preTotal + total
+        end
     end
     if hasWarband then preTotal = preTotal + entry.warbandCount end
     if hasGuild   then preTotal = preTotal + guildTotal end
@@ -74,52 +100,49 @@ local function AppendInfo(tooltip, itemID)
         string.format("|cffb266ff%s :|r  |cffffffff%d|r", L("TT_TOTAL"), preTotal),
         1, 0.80, 0, 1, 1, 1)
 
-    local grandTotal = 0
-
     -- ── Personnages ───────────────────────────────────────────
-    for _, ce in pairs(entry.chars) do
-        local total = (ce.bagCount or 0) + (ce.bankCount or 0) + (ce.mailCount or 0) + (ce.auctionCount or 0)
-        if total > 0 then
-            grandTotal = grandTotal + total
-            local hex  = GetClassHex(ce.class or "WARRIOR")
+    if n > 1 then table.sort(list, ByTotal) end
+    local shown = math.min(n, VL.GetSetting("tooltipCharLimit"))
 
-            local factionIcon = ""
-            if showIcons then
-                if     ce.faction == "Horde"    then factionIcon = ICON.HORDE   .. " "
-                elseif ce.faction == "Alliance" then factionIcon = ICON.ALLIANCE .. " "
-                end
-            end
+    for i = 1, shown do
+        local ce  = list[i]
+        local hex = GetClassHex(ce.class or "WARRIOR")
 
-            local left
-            if showRealm then
-                left = string.format("%s|c%s%s|r |c%s(%s)|r",
-                    factionIcon, hex, ce.char, hex, ce.realm)
-            else
-                left = string.format("%s|c%s%s|r", factionIcon, hex, ce.char)
-            end
+        local icon = showIcons and FactionIcon(ce.faction)
+        local prefix = icon and (icon .. " ") or ""
 
-            local parts = {}
-            if (ce.bagCount  or 0) > 0 then
-                parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.bagCount,  L("TT_BAG"))
-            end
-            if (ce.bankCount or 0) > 0 then
-                parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.bankCount, L("TT_BANK"))
-            end
-            if (ce.mailCount or 0) > 0 then
-                parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.mailCount, L("TT_MAIL"))
-            end
-            if (ce.auctionCount or 0) > 0 then
-                parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.auctionCount, L("TT_AUCTION"))
-            end
-
-            tooltip:AddDoubleLine(left, table.concat(parts, "  |cff444444·|r  "),
-                1, 1, 1, 1, 1, 1)
+        local left
+        if showRealm then
+            left = string.format("%s|c%s%s|r |c%s(%s)|r",
+                prefix, hex, ce.char, hex, ce.realm)
+        else
+            left = string.format("%s|c%s%s|r", prefix, hex, ce.char)
         end
+
+        local parts = {}
+        if (ce.bagCount  or 0) > 0 then
+            parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.bagCount,  L("TT_BAG"))
+        end
+        if (ce.bankCount or 0) > 0 then
+            parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.bankCount, L("TT_BANK"))
+        end
+        if (ce.mailCount or 0) > 0 then
+            parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.mailCount, L("TT_MAIL"))
+        end
+        if (ce.auctionCount or 0) > 0 then
+            parts[#parts+1] = string.format("|cffffffff%d :|r |cffa335ee%s|r", ce.auctionCount, L("TT_AUCTION"))
+        end
+
+        tooltip:AddDoubleLine(left, table.concat(parts, "  |cff444444·|r  "),
+            1, 1, 1, 1, 1, 1)
+    end
+
+    if n > shown then
+        tooltip:AddLine(string.format("|cff888888%s|r", string.format(L("TT_MORE"), n - shown)))
     end
 
     -- ── Bataillon ─────────────────────────────────────────────
     if hasWarband then
-        grandTotal = grandTotal + entry.warbandCount
         local left  = (showIcons and ICON.WARBAND .. " " or "") ..
                       "|cffd4af37" .. L("TT_WARBAND") .. "|r"
         local right = string.format("|cffffffff%d|r", entry.warbandCount)
@@ -128,7 +151,6 @@ local function AppendInfo(tooltip, itemID)
 
     -- ── Guildes ───────────────────────────────────────────────
     if hasGuild then
-        grandTotal = grandTotal + guildTotal
         if guildInfo.labels then
             for gName, gCount in pairs(guildInfo.labels) do
                 local left  = (showIcons and ICON.GUILD .. " " or "") ..
