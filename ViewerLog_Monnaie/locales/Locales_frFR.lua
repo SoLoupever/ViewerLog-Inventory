@@ -9,9 +9,4 @@ ns.locales["frFR"] = {
     TT_TOTAL      = "Total",
 }
 
--- Traduction : langue AltViewerLog si dispo, sinon client ; repli enUS puis tag.
-function ns.L(key)
-    local lang = (_G.AltViewerLogDB and _G.AltViewerLogDB.settings and _G.AltViewerLogDB.settings.lang) or GetLocale()
-    local tbl = ns.locales[lang] or ns.locales["enUS"]
-    return (tbl and tbl[key]) or (ns.locales["enUS"] and ns.locales["enUS"][key]) or ("[VLM:" .. tostring(key) .. "]")
-end
+ns.L = _G.ViewerLogAPI.NewTranslator("VLM", ns.locales)

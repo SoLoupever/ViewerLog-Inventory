@@ -5,8 +5,7 @@ local addonName, ns = ...
 -- tient l'état _mailOpen et n'appelle ScanMail que dans ce cas. On réécrit
 -- alors charData.mail EN ENTIER (même vide) pour refléter les retraits — un
 -- courrier vidé ne laisse donc pas de résidu dans l'index.
--- Debounce queue + OnUpdate comme les autres scanners (MAIL_INBOX_UPDATE
--- arrive en rafale). Format : charData.mail = { { id, count }, ... }.
+-- Debounce via ns.RunNextFrame (MAIL_INBOX_UPDATE arrive en rafale). Format : charData.mail = { { id, count }, ... }.
 -- charData.mailExpiresAt : timestamp epoch d'expiration du message le
 -- plus proche (précision jour seulement, cf. GetInboxHeaderInfo), nil si
 -- boîte vide. Consommé par la dépendance ViewerLog_Reminder.
@@ -14,13 +13,7 @@ local addonName, ns = ...
 local ATTACH_MAX = _G.ATTACHMENTS_MAX_RECEIVE or 16
 local DAY_SECONDS = 86400
 
-local _scanFrame  = nil   -- frame OnUpdate (créée une fois)
-local _scanQueued = false
-
 local function ExecuteMailScan()
-    _scanQueued = false
-    _scanFrame:SetScript("OnUpdate", nil)
-
     local charData = ns.GetCurrentCharData()
     if not charData then return end
 
@@ -48,35 +41,11 @@ local function ExecuteMailScan()
     charData.mail = (#mail > 0) and mail or nil
     charData.mailExpiresAt = nearestDaysLeft and (time() + nearestDaysLeft * DAY_SECONDS) or nil
 
-    ns.InvalidateIndex({ chars = true })
-
-    -- Rafraîchit la tooltip visible (cf. ScanBags).
-    if GameTooltip:IsShown() then
-        local _, link = GameTooltip:GetItem()
-        if link then
-            GameTooltip:SetHyperlink(link)
-        end
-    end
+    ns.InvalidateIndexChar()
+    ns.RefreshItemTooltip()
 end
 
-local function QueueMailScan()
-    if not _scanQueued then
-        _scanQueued = true
-        _scanFrame:SetScript("OnUpdate", function(self)
-            self:SetScript("OnUpdate", nil)
-            ExecuteMailScan()
-        end)
-    end
-end
-
--- Crée la frame OnUpdate une seule fois (après PLAYER_LOGIN). Idempotente.
-function ns.InitMailScanner()
-    if _scanFrame then return end
-    _scanFrame = CreateFrame("Frame", "ViewerLog_MailScanFrame")
-end
-
--- Appelé par Events.lua uniquement quand la boîte aux lettres est ouverte.
+-- Appelé par Init.lua uniquement quand la boîte aux lettres est ouverte.
 function ns.ScanMail()
-    if not _scanFrame then return end
-    QueueMailScan()
+    ns.RunNextFrame(ExecuteMailScan)
 end

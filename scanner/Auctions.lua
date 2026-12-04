@@ -33,15 +33,8 @@ local function ExecuteAuctionScan()
     end
 
     charData.auctions = auctions
-    ns.InvalidateIndex({ chars = true })
-
-    -- Rafraîchit la tooltip visible (cf. ScanMail).
-    if GameTooltip:IsShown() then
-        local _, link = GameTooltip:GetItem()
-        if link then
-            GameTooltip:SetHyperlink(link)
-        end
-    end
+    ns.InvalidateIndexChar()
+    ns.RefreshItemTooltip()
 end
 
 -- Appelé sur OWNED_AUCTIONS_UPDATED.

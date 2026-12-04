@@ -9,10 +9,5 @@ ns.locales["frFR"] = {
     GUILD_TAB_FALLBACK = "Onglet ",
 }
 
-function ns.L(key)
-    local lang = (_G.AltViewerLogDB and _G.AltViewerLogDB.settings
-                  and _G.AltViewerLogDB.settings.lang)
-                 or GetLocale()
-    local t = ns.locales[lang] or ns.locales["frFR"]
-    return t[key] or ("[VLG:" .. key .. "]")
-end
+
+ns.L = _G.ViewerLogAPI.NewTranslator("VLG", ns.locales)

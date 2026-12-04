@@ -56,21 +56,22 @@ local function CleanupBagIDs()
     end)
 end
 
--- Suppression d'un personnage : l'index doit être reconstruit.
-ns.vl.RegisterCallback("CHARACTER_DELETED", function()
-    ns.InvalidateIndex({ chars = true })
+-- Suppression d'un personnage : retire ses entrées de l'index.
+ns.vl.RegisterCallback("CHARACTER_DELETED", function(realm, char)
+    ns.InvalidateIndexChar(char .. "@" .. realm)
 end)
 
+-- Aucun scan avant PLAYER_LOGIN (données de jeu pas prêtes).
+local _loggedIn = false
+
 frame:SetScript("OnEvent", function(self, event, ...)
-
     if event == "PLAYER_LOGIN" then
-        -- Un Init idempotent par scanner (crée sa frame OnUpdate).
-        ns.InitBagScanner()
-        ns.InitBankScanner()
-        ns.InitWarbandBankScanner()
-        ns.InitMailScanner()
+        _loggedIn = true
+        return
+    end
+    if not _loggedIn then return end
 
-    elseif event == "PLAYER_ENTERING_WORLD" then
+    if event == "PLAYER_ENTERING_WORLD" then
         -- PLAYER_LEAVING_WORLD fire à chaque écran de chargement : reset du
         -- flag avant ScanBags pour un scan normal.
         ns._isLoggingOut = false

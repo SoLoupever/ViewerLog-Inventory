@@ -4,6 +4,7 @@ local addonName, ns = ...
 -- Les scanners marquent les sources invalidées ; le rebuild n'a lieu qu'au
 -- moment où l'infobulle le demande (GetTooltipEntry). O(1) par scan.
 -- Sources propres : chars (sacs, banque, courrier, enchères), warband.
+-- Un scan du perso courant n'invalide que ce perso (InvalidateIndexChar).
 -- Autres modules : ns.RegisterIndexSource(name, rebuild).
 --
 -- ns.tooltipIndex[itemID] = {
@@ -20,6 +21,11 @@ local pending    = { chars = true, warband = true }
 local anyPending = true
 local builders   = {}   -- [name] = function(idx)
 
+-- Rebuild partiel par personnage : seuls les persos sales sont réindexés.
+local dirtyChars = {}   -- [key] = true
+local charItems  = {}   -- [key] = { [itemID] = true } (ids indexés pour ce perso)
+local touched    = {}   -- ids à re-tester pour le nettoyage
+
 -- Invalide une ou plusieurs sources ({ chars = true, ... }).
 function ns.InvalidateIndex(sources)
     for name in pairs(sources) do
@@ -32,6 +38,14 @@ end
 
 function ns.InvalidateIndexAll()
     for name in pairs(pending) do pending[name] = true end
+    anyPending = true
+end
+
+-- Invalide un seul personnage ("Nom@Realm"), le perso courant par défaut.
+function ns.InvalidateIndexChar(key)
+    key = key or ns.vl.GetCurrentCharacterKey()
+    if not key or pending.chars then return end
+    dirtyChars[key] = true
     anyPending = true
 end
 
@@ -50,6 +64,7 @@ local function GetCharEntry(idx, id, key, charName, realmName, data)
     local entry = GetEntry(idx, id)
     local ce = entry.chars[key]
     if not ce then
+        charItems[key][id] = true
         ce = {
             char         = charName,
             realm        = realmName,
@@ -65,21 +80,26 @@ local function GetCharEntry(idx, id, key, charName, realmName, data)
     return ce
 end
 
--- Indexe un conteneur (sacs ou banque) d'un perso.
-local function IndexContainer(idx, slots, field, key, charName, realmName, data)
-    if not slots then return end
+-- Parcourt les objets d'un conteneur (slots[bag][slot] = item | id).
+local function ForEachItem(slots, fn)
     for _, slotData in pairs(slots) do
         if type(slotData) == "table" then
             for _, item in pairs(slotData) do
                 local id    = type(item) == "table" and item.id    or item
                 local count = type(item) == "table" and item.count or 1
-                if id then
-                    local ce = GetCharEntry(idx, id, key, charName, realmName, data)
-                    ce[field] = ce[field] + count
-                end
+                if id then fn(id, count) end
             end
         end
     end
+end
+
+-- Indexe un conteneur (sacs ou banque) d'un perso.
+local function IndexContainer(idx, slots, field, key, charName, realmName, data)
+    if not slots then return end
+    ForEachItem(slots, function(id, count)
+        local ce = GetCharEntry(idx, id, key, charName, realmName, data)
+        ce[field] = ce[field] + count
+    end)
 end
 
 -- Courrier : liste plate { { id, count }, ... }.
@@ -105,19 +125,47 @@ end
 
 -- ── Rebuilds partiels ─────────────────────────────────────────────
 
+-- Indexe un perso ; les refs précédentes de entry.chars doivent être retirées.
+local function IndexChar(idx, key, charName, realmName, data)
+    local seen = charItems[key]
+    if seen then wipe(seen) else charItems[key] = {}; seen = charItems[key] end
+    IndexContainer(idx, data.bags, "bagCount",  key, charName, realmName, data)
+    IndexContainer(idx, data.bank, "bankCount", key, charName, realmName, data)
+    IndexMail(idx, data.mail, key, charName, realmName, data)
+    IndexAuctions(idx, data.auctions, key, charName, realmName, data)
+end
+
 local function RebuildChars(idx)
     -- Efface les entrées chars sans remplacer les tables (moins de GC).
     for _, entry in pairs(idx) do
         wipe(entry.chars)
     end
-
     ns.vl.ForEachCharacter(function(charName, realmName, data)
-        local key = charName .. "@" .. realmName
-        IndexContainer(idx, data.bags, "bagCount",  key, charName, realmName, data)
-        IndexContainer(idx, data.bank, "bankCount", key, charName, realmName, data)
-        IndexMail(idx, data.mail, key, charName, realmName, data)
-        IndexAuctions(idx, data.auctions, key, charName, realmName, data)
+        IndexChar(idx, charName .. "@" .. realmName, charName, realmName, data)
     end)
+    wipe(dirtyChars)
+end
+
+local function RebuildDirtyChars(idx)
+    for key in pairs(dirtyChars) do
+        local seen = charItems[key]
+        if seen then
+            for id in pairs(seen) do
+                local entry = idx[id]
+                if entry then entry.chars[key] = nil end
+                touched[id] = true
+            end
+        end
+        local charName, realmName = key:match("^(.+)@(.+)$")
+        local data = charName and ns.vl.GetCharacter(charName, realmName)
+        if data then
+            IndexChar(idx, key, charName, realmName, data)
+            for id in pairs(charItems[key]) do touched[id] = true end
+        else
+            charItems[key] = nil
+        end
+    end
+    wipe(dirtyChars)
 end
 
 local function RebuildWarband(idx)
@@ -127,18 +175,10 @@ local function RebuildWarband(idx)
 
     local warband = ns.GetStore().warbandBank
     if warband then
-        for _, slots in pairs(warband) do
-            if type(slots) == "table" then
-                for _, item in pairs(slots) do
-                    local id    = type(item) == "table" and item.id    or item
-                    local count = type(item) == "table" and item.count or 1
-                    if id then
-                        local entry = GetEntry(idx, id)
-                        entry.warbandCount = entry.warbandCount + count
-                    end
-                end
-            end
-        end
+        ForEachItem(warband, function(id, count)
+            local entry = GetEntry(idx, id)
+            entry.warbandCount = entry.warbandCount + count
+        end)
     end
 end
 
@@ -205,19 +245,34 @@ end
 local function ApplyPending()
     local idx = ns.tooltipIndex
     anyPending = false
+
+    local full = false
     for name, flag in pairs(pending) do
         if flag then
             pending[name] = false
             builders[name](idx)
+            full = true
         end
     end
-    PruneEmptyEntries(idx)
+    if next(dirtyChars) then RebuildDirtyChars(idx) end
+
+    if full then
+        PruneEmptyEntries(idx)
+        wipe(touched)
+    else
+        for id in pairs(touched) do
+            local entry = idx[id]
+            if entry and IsEmpty(entry) then idx[id] = nil end
+            touched[id] = nil
+        end
+    end
 end
 
 -- ── Rebuild complet ────────────────────────────────────────────────
 function ns.BuildTooltipIndex()
     local idx = ns.tooltipIndex
     for k in pairs(idx) do idx[k] = nil end
+    wipe(dirtyChars)
     ns.InvalidateIndexAll()
     ApplyPending()
 end

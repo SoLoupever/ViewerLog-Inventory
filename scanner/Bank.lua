@@ -3,7 +3,6 @@ local addonName, ns = ...
 -- Scanner banque personnelle.
 -- Conteneurs : -1 (legacy direct), 6–11 (legacy bags), -3 (réactifs),
 -- CharacterBankTab_1…6 (onglets TWW, ajoutés dynamiquement si l'enum existe).
--- Debounce queue + OnUpdate identique à Bags.lua (même contrat Init/Scan).
 -- Module isolé : ne connaît pas l'état "banque ouverte" (géré par Init.lua),
 -- mais reste auto-protégé par la garde anySlots ci-dessous.
 
@@ -37,15 +36,10 @@ function ns.IsBankBag(bagID)
     return BANK_BAG_SET[bagID] == true
 end
 
--- ── Debounce (queue + OnUpdate) ────────────────────────────────────
+-- ── Scan (debounce via ns.RunNextFrame) ───────────────────────────
 local _pendingBankBags = {}
-local _scanFrame        = nil   -- frame OnUpdate (créée une fois)
-local _scanQueued        = false
 
 local function ExecuteBankScan()
-    _scanQueued = false
-    _scanFrame:SetScript("OnUpdate", nil)
-
     -- Garde : aucun slot lisible = banque fermée / données pas reçues.
     -- On préserve l'existant et on sort (protège même si l'appelant oublie
     -- de vérifier l'état "banque ouverte").
@@ -77,44 +71,17 @@ local function ExecuteBankScan()
     end
     wipe(_pendingBankBags)
 
-    ns.InvalidateIndex({ chars = true })
-
-    -- Rafraîchit la tooltip visible (cf. ScanBags).
-    if GameTooltip:IsShown() then
-        local _, link = GameTooltip:GetItem()
-        if link then
-            GameTooltip:SetHyperlink(link)
-        end
-    end
-end
-
-local function QueueBankScan(bagID)
-    if bagID then
-        _pendingBankBags[bagID] = true
-    end
-    if not _scanQueued then
-        _scanQueued = true
-        _scanFrame:SetScript("OnUpdate", function(self)
-            self:SetScript("OnUpdate", nil)
-            ExecuteBankScan()
-        end)
-    end
-end
-
--- Crée la frame OnUpdate une seule fois (après PLAYER_LOGIN). Idempotente.
-function ns.InitBankScanner()
-    if _scanFrame then return end
-    _scanFrame = CreateFrame("Frame", "ViewerLog_BankScanFrame")
+    ns.InvalidateIndexChar()
+    ns.RefreshItemTooltip()
 end
 
 -- ns.ScanBank()      → scan complet
 -- ns.ScanBank(bagID) → scan partiel du bag modifié (BAG_UPDATE)
 function ns.ScanBank(bagID)
-    if not _scanFrame then return end
     if bagID then
-        QueueBankScan(bagID)
+        _pendingBankBags[bagID] = true
     else
         wipe(_pendingBankBags)
-        QueueBankScan(nil)
     end
+    ns.RunNextFrame(ExecuteBankScan)
 end

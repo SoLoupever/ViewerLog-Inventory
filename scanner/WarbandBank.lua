@@ -1,7 +1,6 @@
 local addonName, ns = ...
 
 -- Scanner banque de bataillon (onglets).
--- Debounce queue + OnUpdate identique à Bank.lua / Bags.lua.
 
 local wipe = wipe
 
@@ -36,15 +35,10 @@ function ns.IsWarbandBag(bagID)
     return WARBAND_BAG_SET[bagID] == true
 end
 
--- ── Debounce (queue + OnUpdate) ────────────────────────────────────
+-- ── Scan (debounce via ns.RunNextFrame) ───────────────────────────
 local _pendingWarbandBags = {}
-local _scanFrame            = nil   -- frame OnUpdate (créée une fois)
-local _scanQueued            = false
 
 local function ExecuteWarbandScan()
-    _scanQueued = false
-    _scanFrame:SetScript("OnUpdate", nil)
-
     -- Garde : aucun slot lisible = banque fermée / données pas reçues.
     -- Évaluée au scan réel (frame suivante). Couvre FRAME_HIDE, /vl scan
     -- hors banque, et un scan trop précoce sur FRAME_SHOW.
@@ -76,43 +70,16 @@ local function ExecuteWarbandScan()
     wipe(_pendingWarbandBags)
 
     ns.InvalidateIndex({ warband = true })
-
-    -- Rafraîchit la tooltip visible (cf. ScanBags).
-    if GameTooltip:IsShown() then
-        local _, link = GameTooltip:GetItem()
-        if link then
-            GameTooltip:SetHyperlink(link)
-        end
-    end
-end
-
-local function QueueWarbandScan(bagID)
-    if bagID then
-        _pendingWarbandBags[bagID] = true
-    end
-    if not _scanQueued then
-        _scanQueued = true
-        _scanFrame:SetScript("OnUpdate", function(self)
-            self:SetScript("OnUpdate", nil)
-            ExecuteWarbandScan()
-        end)
-    end
-end
-
--- Crée la frame OnUpdate une seule fois (après PLAYER_LOGIN). Idempotente.
-function ns.InitWarbandBankScanner()
-    if _scanFrame then return end
-    _scanFrame = CreateFrame("Frame", "ViewerLog_WarbandScanFrame")
+    ns.RefreshItemTooltip()
 end
 
 -- ns.ScanWarbandBank()      → scan complet
 -- ns.ScanWarbandBank(bagID) → scan partiel de l'onglet modifié (BAG_UPDATE)
 function ns.ScanWarbandBank(bagID)
-    if not _scanFrame then return end
     if bagID then
-        QueueWarbandScan(bagID)
+        _pendingWarbandBags[bagID] = true
     else
         wipe(_pendingWarbandBags)
-        QueueWarbandScan(nil)
     end
+    ns.RunNextFrame(ExecuteWarbandScan)
 end
