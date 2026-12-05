@@ -123,7 +123,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
 
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
         local iType = ...
-        if iType == Enum.PlayerInteractionType.AccountBank then
+        if iType == Enum.PlayerInteractionType.AccountBanker then
             _warbandBankOpen = true
             -- Données différées après FRAME_SHOW : timer de secours.
             -- ScanWarbandBank sort seul si les slots ne sont pas dispo.
@@ -134,7 +134,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
 
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         local iType = ...
-        if iType == Enum.PlayerInteractionType.AccountBank then
+        if iType == Enum.PlayerInteractionType.AccountBanker then
             _warbandBankOpen = false
         end
 

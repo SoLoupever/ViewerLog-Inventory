@@ -1,25 +1,19 @@
 local addonName, ns = ...
 
 -- Scanner banque personnelle.
--- Conteneurs : -1 (legacy direct), 6–11 (legacy bags), -3 (réactifs),
--- CharacterBankTab_1…6 (onglets TWW, ajoutés dynamiquement si l'enum existe).
+-- Conteneurs : onglets CharacterBankTab_N via Enum.BagIndex (seuls ceux
+-- présents sur ce client sont retenus).
 -- Module isolé : ne connaît pas l'état "banque ouverte" (géré par Init.lua),
 -- mais reste auto-protégé par la garde anySlots ci-dessous.
 
 local wipe = wipe
 
 -- ── Construction dynamique de la liste de conteneurs ──────────────
-local BANK_CONTAINERS = { -1, 6, 7, 8, 9, 10, 11, -3 }
-do
-    local tabNames = {
-        "CharacterBankTab_1", "CharacterBankTab_2", "CharacterBankTab_3",
-        "CharacterBankTab_4", "CharacterBankTab_5", "CharacterBankTab_6",
-    }
-    for _, name in ipairs(tabNames) do
-        local val = Enum and Enum.BagIndex and Enum.BagIndex[name]
-        if val then
-            BANK_CONTAINERS[#BANK_CONTAINERS + 1] = val
-        end
+local BANK_CONTAINERS = {}
+for i = 1, 9 do
+    local val = Enum and Enum.BagIndex and Enum.BagIndex["CharacterBankTab_" .. i]
+    if val then
+        BANK_CONTAINERS[#BANK_CONTAINERS + 1] = val
     end
 end
 
