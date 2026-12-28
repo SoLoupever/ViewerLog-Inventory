@@ -4,7 +4,7 @@
 ## Author: SoLoup_ever
 ## Version: 1.0.0
 ## RequiredDeps: ViewerLog
-## IconTexture: Interface\AddOns\ViewerLog\logo_vl.blp
+## IconTexture: Interface\AddOns\ViewerLog\assets\logo_vl.blp
 
 ## Category-enUS: Database
 ## Category-deDE: Datenbank
@@ -21,7 +21,7 @@
 ## X-Curse-Project-ID: 1766304
 ## X-Wago-ID: EGPaLjN1
 
-Link.lua
+core\Link.lua
 
 ## ── SCANNERS ──────────────────────────────────────────────────────
 scanner\Util.lua
@@ -39,4 +39,4 @@ index\Index.lua
 api\API.lua
 
 ## ── INIT — Chargé en dernier ─────────────────────────────────────
-Init.lua
+core\Init.lua

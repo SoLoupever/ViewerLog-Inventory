@@ -3,7 +3,7 @@
 ## Notes: Scan du coffre de guilde pour ViewerLog
 ## Author: SoLoup_ever
 ## Version: 1.0.0
-## IconTexture: Interface\AddOns\ViewerLog/logo_vl.blp
+## IconTexture: Interface\AddOns\ViewerLog\assets\logo_vl.blp
 ## RequiredDeps: ViewerLog
 
 ## Category-enUS: Database
@@ -35,4 +35,4 @@ locales\Locales_zhTW.lua
 scanner\Guild.lua
 
 ## ── INIT — Chargé en dernier ─────────────────────────────────────
-Init.lua
+core\Init.lua

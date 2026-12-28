@@ -116,11 +116,18 @@ function ns.RegisterGuildIndexSource()
     end
 end
 
+-- "Kirin Tor" et "KirinTor" désignent le même royaume.
+local function SameRealm(a, b)
+    if not a or not b then return true end
+    return a:gsub("[%s%-]", "") == b:gsub("[%s%-]", "")
+end
+
 -- Supprime les autres entrées de la même guilde (nom unique par royaume).
-local function PurgeStaleDuplicates(db, keepKey, guildName)
+local function PurgeStaleDuplicates(db, keepKey, guildName, realm)
     for k, e in pairs(db) do
         if k ~= keepKey and type(e) == "table"
-           and e.guildName ~= nil and e.guildName == guildName then
+           and e.guildName ~= nil and e.guildName == guildName
+           and SameRealm(e.realm, realm) then
             db[k] = nil
         end
     end
@@ -177,7 +184,7 @@ CommitSession = function()
         tabs        = sessionBuffer.tabs,
     }
 
-    PurgeStaleDuplicates(db, guildKey, sessionBuffer.guildName)
+    PurgeStaleDuplicates(db, guildKey, sessionBuffer.guildName, sessionBuffer.realm)
     sessionBuffer = nil
     InvalidateGuildIndex()
 end

@@ -47,7 +47,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
     -- Banque de bataillon ouverte : rafraîchit l'or déposé.
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
         local iType = ...
-        if iType == Enum.PlayerInteractionType.AccountBank then
+        if iType == Enum.PlayerInteractionType.AccountBanker then
             C_Timer.After(1.0, ns.UpdateWarbandGold)
         end
     end

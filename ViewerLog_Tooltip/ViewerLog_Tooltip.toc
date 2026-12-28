@@ -4,7 +4,7 @@
 ## Author: SoLoup_ever
 ## Version: 1.0.0
 ## Dependencies: ViewerLog_Items
-## IconTexture: Interface\AddOns\ViewerLog\logo_vl.blp
+## IconTexture: Interface\AddOns\ViewerLog\assets\logo_vl.blp
 
 ## Category-enUS: Database
 ## Category-deDE: Datenbank
@@ -18,4 +18,4 @@
 ## Category-zhCN: 数据库
 ## Category-zhTW: 資料庫
 
-Hook.lua
+core\Hook.lua
