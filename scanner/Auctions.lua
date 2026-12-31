@@ -22,17 +22,24 @@ local function ExecuteAuctionScan()
     local charData = ns.GetCurrentCharData()
     if not charData then return end
 
-    local auctions
+    local auctions, expireAt = nil, {}
     for i = 1, C_AuctionHouse.GetNumOwnedAuctions() do
         local info = C_AuctionHouse.GetOwnedAuctionInfo(i)
         if info and info.status == ACTIVE then
             auctions = auctions or {}
             local id = info.itemKey.itemID
             auctions[id] = (auctions[id] or 0) + info.quantity
+            -- Fin la plus tardive par objet ; false = inconnue.
+            if not info.timeLeftSeconds then
+                expireAt[id] = false
+            elseif expireAt[id] ~= false then
+                expireAt[id] = math.max(expireAt[id] or 0, time() + info.timeLeftSeconds)
+            end
         end
     end
 
     charData.auctions = auctions
+    charData.auctionExpireAt = auctions and expireAt or nil
     ns.InvalidateIndexChar()
     ns.RefreshItemTooltip()
 end

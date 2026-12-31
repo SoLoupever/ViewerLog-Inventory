@@ -24,6 +24,14 @@ local function GetListEntryID(index, info)
     return nil
 end
 
+-- Vrai pendant que ce scan déplie/replie les en-têtes : les événements
+-- CURRENCY_DISPLAY_UPDATE qu'il provoque ne doivent pas relancer un scan.
+local _ignoreUpdates = false
+
+local function ReleaseUpdates()
+    _ignoreUpdates = false
+end
+
 -- ── Déplie tous les en-têtes repliés ───────────────────────────────
 -- Retourne les en-têtes dépliés (par nom) pour pouvoir restaurer ensuite.
 local function ExpandAllCurrencyHeaders()
@@ -32,6 +40,11 @@ local function ExpandAllCurrencyHeaders()
     while i <= C_CurrencyInfo.GetCurrencyListSize() do
         local info = C_CurrencyInfo.GetCurrencyListInfo(i)
         if info and info.isHeader and not info.isHeaderExpanded then
+            if not _ignoreUpdates then
+                _ignoreUpdates = true
+                -- Relâché à l'image suivante (événement différé éventuel).
+                C_Timer.After(0, ReleaseUpdates)
+            end
             C_CurrencyInfo.ExpandCurrencyList(i, true)
             expandedNames[info.name] = true
         end
@@ -79,6 +92,8 @@ local function ExecuteCurrencyScan()
                     quantity  = info.quantity or 0,
                     icon      = info.iconFileID,
                     updatedAt = now,
+                    -- Monnaie de bataillon (champ absent sinon).
+                    isAccountWide = info.isAccountWide or nil,
                 }
             end
         end
@@ -96,6 +111,7 @@ local _curTimer = nil
 -- sinon scan immédiat (connexion / déconnexion).
 function ns.ScanCurrencies(debounce)
     if debounce then
+        if _ignoreUpdates then return end
         if _curTimer then _curTimer:Cancel() end
         _curTimer = C_Timer.NewTimer(1.5, function()
             _curTimer = nil

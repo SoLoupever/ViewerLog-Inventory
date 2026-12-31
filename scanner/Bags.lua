@@ -6,6 +6,7 @@ local addonName, ns = ...
 local wipe = wipe
 
 local pendingBags = {}
+local fullPending = false -- un scan complet demandé ne doit pas devenir partiel
 
 local function ExecuteScan()
     local charData = ns.GetCurrentCharData()
@@ -13,9 +14,10 @@ local function ExecuteScan()
 
     charData.bags = charData.bags or {}
 
-    -- File vide → scan complet (login/logout/entering).
-    if not next(pendingBags) then
+    -- Scan complet demandé (login/logout/entering) ou file vide.
+    if fullPending or not next(pendingBags) then
         for bag = 0, 5 do pendingBags[bag] = true end
+        fullPending = false
     end
 
     for bag in pairs(pendingBags) do
@@ -36,7 +38,7 @@ function ns.ScanBags(reason, bagID)
         if bagID then pendingBags[bagID] = true end
     else
         -- Scan complet (ENTERING_WORLD, LOGOUT, MANUAL).
-        wipe(pendingBags)
+        fullPending = true
     end
     ns.RunNextFrame(ExecuteScan)
 end

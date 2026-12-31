@@ -19,7 +19,6 @@ local function InvalidateGuildIndex()
     end
 end
 
-local scanFrame  = CreateFrame("Frame", "ViewerLog_GuildScanFrame")
 local bankIsOpen = false
 
 -- ── Chargement asynchrone des données item ────────────────────────
@@ -162,6 +161,19 @@ end
 local sessionBuffer = nil
 local _scanGen      = 0
 
+-- Reporte dans le nouveau scan les onglets que ce personnage ne peut pas voir
+-- mais qu'un autre avait déjà scannés (sinon un reroll sans accès les efface).
+local function KeepHiddenTabs(tabs, previous)
+    if not previous or not previous.tabs then return end
+    for i, tab in pairs(tabs) do
+        local old = previous.tabs[i]
+        if not tab.isViewable and old and old.items and next(old.items) then
+            tab.items      = old.items
+            tab.isViewable = true   -- l'entrée contient un contenu scanné
+        end
+    end
+end
+
 local CommitSession
 CommitSession = function()
     if not sessionBuffer then return end
@@ -173,6 +185,7 @@ CommitSession = function()
     if tabCount == 0 then sessionBuffer = nil; return end
 
     local db = EnsureGuildsDB()
+    KeepHiddenTabs(sessionBuffer.tabs, db[guildKey])
     db[guildKey] = {
         guildName   = sessionBuffer.guildName,
         realm       = sessionBuffer.realm,
@@ -326,17 +339,22 @@ function ns.OnGuildBankClosed()
     end
 end
 
--- Slots changés : snapshot différé d'un frame, sans commit (coffre ouvert).
-local function OnNextFrame(self)
-    self:SetScript("OnUpdate", nil)
+-- Slots changés : snapshot différé, sans commit (coffre ouvert). Les rafales
+-- d'événements sont regroupées en un seul passage sur tous les onglets.
+local SLOTS_DELAY  = 0.5
+local _slotsQueued = false
+
+local function OnSlotsDelay()
+    _slotsQueued = false
     if bankIsOpen and sessionBuffer then
         SnapshotAllAccessible()
     end
 end
 
 function ns.OnGuildBankSlotsChanged()
-    if bankIsOpen and sessionBuffer then
-        scanFrame:SetScript("OnUpdate", OnNextFrame)
+    if bankIsOpen and sessionBuffer and not _slotsQueued then
+        _slotsQueued = true
+        C_Timer.After(SLOTS_DELAY, OnSlotsDelay)
     end
 end
 
@@ -354,7 +372,10 @@ function ns.OnGuildBankTabsChanged()
         if entry.tabs[i] then
             entry.tabs[i].name       = tabName or (ns.L("GUILD_TAB_FALLBACK") .. i)
             entry.tabs[i].icon       = tabIcon or ""
+            -- Un onglet au contenu conservé reste marqué comme scanné.
+            local items = entry.tabs[i].items
             entry.tabs[i].isViewable = isViewable == true
+                or (items ~= nil and next(items) ~= nil)
         end
     end
 end
@@ -376,8 +397,9 @@ end
 -- ── API publique ──────────────────────────────────────────────────
 
 -- Scan complet + commit immédiat, puis recrée un buffer pour la suite.
+-- Retourne false si aucun coffre n'est ouvert, true si le scan est lancé.
 function ns.ScanGuildBank()
-    if not bankIsOpen or not sessionBuffer then return end
+    if not bankIsOpen or not sessionBuffer then return false end
 
     local savedKey    = sessionBuffer.guildKey
     local savedName   = sessionBuffer.guildName
@@ -397,6 +419,7 @@ function ns.ScanGuildBank()
             }
         end
     end)
+    return true
 end
 
 function ns.DeleteGuild(guildKey)
@@ -409,7 +432,7 @@ function ns.DeleteGuild(guildKey)
     return false
 end
 
--- ── Migration unique : fusionne les doublons hérités (par nom, plus récent). ──
+-- ── Migration unique : fusionne les doublons hérités (nom + royaume, plus récent). ──
 local GUILDS_DEDUP_VERSION = 1
 
 function ns.MigrateGuildDuplicates()
@@ -420,24 +443,35 @@ function ns.MigrateGuildDuplicates()
     end
 
     local db         = EnsureGuildsDB()
-    local bestKeyFor = {}
-    local toRemove   = {}
+    local entries  = {}
+    local toRemove = {}
 
     for k, e in pairs(db) do
         if type(e) == "table" and e.guildName then
-            local identity = "name:" .. e.guildName
-            local kept = bestKeyFor[identity]
-            if not kept then
-                bestKeyFor[identity] = k
-            else
-                local keptTime = (db[kept] and db[kept].scanTime) or 0
-                if (e.scanTime or 0) > keptTime then
-                    toRemove[#toRemove + 1] = kept
-                    bestKeyFor[identity]    = k
-                else
-                    toRemove[#toRemove + 1] = k
-                end
+            entries[#entries + 1] = { key = k, e = e }
+        end
+    end
+
+    -- Les plus récentes d'abord ; une entrée n'est supprimée que si une entrée
+    -- conservée porte le même nom sur le même royaume.
+    table.sort(entries, function(a, b)
+        return (a.e.scanTime or 0) > (b.e.scanTime or 0)
+    end)
+
+    local kept = {}
+    for _, entry in ipairs(entries) do
+        local duplicate = false
+        for _, other in ipairs(kept) do
+            if other.guildName == entry.e.guildName
+               and SameRealm(other.realm, entry.e.realm) then
+                duplicate = true
+                break
             end
+        end
+        if duplicate then
+            toRemove[#toRemove + 1] = entry.key
+        else
+            kept[#kept + 1] = entry.e
         end
     end
 

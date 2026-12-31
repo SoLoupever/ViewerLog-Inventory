@@ -37,6 +37,7 @@ end
 
 -- ── Scan (debounce via ns.RunNextFrame) ───────────────────────────
 local _pendingWarbandBags = {}
+local _warbandFull = false -- un scan complet demandé ne doit pas devenir partiel
 
 local function ExecuteWarbandScan()
     -- Garde : aucun slot lisible = banque fermée / données pas reçues.
@@ -51,6 +52,7 @@ local function ExecuteWarbandScan()
     end
     if not anySlots then
         wipe(_pendingWarbandBags)
+        _warbandFull = false
         return
     end
 
@@ -58,10 +60,10 @@ local function ExecuteWarbandScan()
     store.warbandBank = store.warbandBank or {}
     local wb = store.warbandBank
 
-    -- Onglets dirty uniquement ; file vide (appel bare) → scan complet.
-    local scanAll = not next(_pendingWarbandBags)
-    if scanAll then
+    -- Onglets dirty uniquement ; scan complet demandé (ou file vide) → tout.
+    if _warbandFull or not next(_pendingWarbandBags) then
         for _, bag in ipairs(WARBAND_CONTAINERS) do _pendingWarbandBags[bag] = true end
+        _warbandFull = false
     end
 
     for bag in pairs(_pendingWarbandBags) do
@@ -79,7 +81,7 @@ function ns.ScanWarbandBank(bagID)
     if bagID then
         _pendingWarbandBags[bagID] = true
     else
-        wipe(_pendingWarbandBags)
+        _warbandFull = true
     end
     ns.RunNextFrame(ExecuteWarbandScan)
 end

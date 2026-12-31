@@ -102,24 +102,41 @@ local function IndexContainer(idx, slots, field, key, charName, realmName, data)
     end)
 end
 
--- Courrier : liste plate { { id, count }, ... }.
+-- Durée de conservation d'un invendu renvoyé par courrier.
+local RETURNED_MAIL_SECONDS = 30 * 86400
+
+-- Courrier : liste plate { { id, count, expiresAt? }, ... }.
 local function IndexMail(idx, mail, key, charName, realmName, data)
     if not mail then return end
     for _, item in ipairs(mail) do
         local id = item.id
-        if id then
+        if id and not (item.expiresAt and item.expiresAt < time()) then
             local ce = GetCharEntry(idx, id, key, charName, realmName, data)
             ce.mailCount = ce.mailCount + (item.count or 1)
         end
     end
 end
 
+-- Enchère terminée (vendue ou renvoyée) : ne plus la compter si la boîte a été
+-- relue depuis (l'invendu est alors compté dans le courrier) ou après 30 jours.
+-- La donnée reste dans la sauvegarde.
+local function IsAuctionStale(data, id)
+    local expireAt = data.auctionExpireAt and data.auctionExpireAt[id]
+    if not expireAt then return false end
+    local now = time()
+    if expireAt > now then return false end
+    return (data.mailScannedAt or 0) > expireAt
+        or now > expireAt + RETURNED_MAIL_SECONDS
+end
+
 -- Enchères : { [itemID] = quantité }.
 local function IndexAuctions(idx, auctions, key, charName, realmName, data)
     if not auctions then return end
     for id, count in pairs(auctions) do
-        local ce = GetCharEntry(idx, id, key, charName, realmName, data)
-        ce.auctionCount = ce.auctionCount + count
+        if not IsAuctionStale(data, id) then
+            local ce = GetCharEntry(idx, id, key, charName, realmName, data)
+            ce.auctionCount = ce.auctionCount + count
+        end
     end
 end
 

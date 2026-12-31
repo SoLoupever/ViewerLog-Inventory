@@ -25,6 +25,41 @@ local function GetClassHex(class)
     return classHex[class]
 end
 
+local WARBAND_ICON = "|T6124644:14:14:0:0|t"
+
+-- ── Monnaies de bataillon ─────────────────────────────────────────
+-- Même solde pour tous les personnages : on ne les additionne pas.
+-- Retourne la quantité partagée, ou nil si la monnaie est par personnage.
+local function GetAccountWideQuantity(vlAPI, currencyID)
+    local info = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo
+        and C_CurrencyInfo.GetCurrencyInfo(currencyID)
+    local accountWide = info and info.isAccountWide
+
+    local latest, latestAt = 0, -1
+    for _, key in ipairs(vlAPI.GetAllCharacters()) do
+        local d = vlAPI.GetCharacterByKey(key)
+        local entry = d and d.currencies and d.currencies[currencyID]
+        if entry then
+            if entry.isAccountWide then accountWide = true end
+            if (entry.updatedAt or 0) > latestAt then
+                latest, latestAt = entry.quantity or 0, entry.updatedAt or 0
+            end
+        end
+    end
+
+    if not accountWide then return nil end
+    -- Valeur en direct si disponible, sinon le scan le plus récent.
+    return info and info.quantity or latest
+end
+
+local function AddHeader(tooltip, total)
+    tooltip:AddLine(" ")
+    tooltip:AddDoubleLine(
+        ns.L("TT_OWNED_BY"),
+        string.format("|cffb266ff%s :|r  |cffffffff%d|r", ns.L("TT_TOTAL"), total),
+        1, 0.80, 0, 1, 1, 1)
+end
+
 -- ── Injection dans l'infobulle ────────────────────────────────────
 
 local function AppendCurrencyInfo(tooltip, currencyID)
@@ -36,6 +71,17 @@ local function AppendCurrencyInfo(tooltip, currencyID)
 
     local showIcons = not vlAPI.GetSetting("hideTooltipIcons")
     local showRealm = not vlAPI.GetSetting("hideRealmTooltip")
+
+    local shared = GetAccountWideQuantity(vlAPI, currencyID)
+    if shared then
+        if shared > 0 and not vlAPI.GetSetting("hideWarbandTooltip") then
+            AddHeader(tooltip, shared)
+            local left = (showIcons and WARBAND_ICON .. " " or "")
+                .. "|cffd4af37" .. ns.L("TT_WARBAND") .. "|r"
+            tooltip:AddDoubleLine(left, string.format("|cffffffff%d|r", shared), 1, 1, 1, 1, 1, 1)
+        end
+        return
+    end
 
     local rows, total = {}, 0
 
@@ -54,11 +100,7 @@ local function AppendCurrencyInfo(tooltip, currencyID)
 
     table.sort(rows, function(a, b) return a.qty > b.qty end)
 
-    tooltip:AddLine(" ")
-    tooltip:AddDoubleLine(
-        ns.L("TT_OWNED_BY"),
-        string.format("|cffb266ff%s :|r  |cffffffff%d|r", ns.L("TT_TOTAL"), total),
-        1, 0.80, 0, 1, 1, 1)
+    AddHeader(tooltip, total)
 
     for _, r in ipairs(rows) do
         local hex = GetClassHex(r.class or "WARRIOR")
@@ -82,17 +124,21 @@ local function AppendCurrencyInfo(tooltip, currencyID)
 end
 
 -- ── Enregistrement du hook ──────────────────────────────────────────
--- Si disableTooltip est actif au chargement, le hook n'est pas enregistré
--- (réactivation → /reload). Même gate que core/tooltip/Hook.lua.
+-- Toujours enregistré : disableTooltip est testé à chaque affichage
+-- (AppendCurrencyInfo), donc réactivable sans /reload.
 
-local vlAPI = _G.ViewerLogAPI
-local disabled = not vlAPI or not vlAPI.GetSetting or vlAPI.GetSetting("disableTooltip")
+-- Midnight : les données d'infobulle peuvent être « secrètes » (illisibles
+-- pour un addon) ; on les ignore.
+local function IsSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value)
+end
 
-if not disabled then
-    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType and Enum.TooltipDataType.Currency then
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Currency, function(tooltip, data)
-            local id = data and (data.id or data.currencyID)
-            if id then AppendCurrencyInfo(tooltip, id) end
-        end)
-    end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType and Enum.TooltipDataType.Currency then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Currency, function(tooltip, data)
+        if not data or IsSecret(data) then return end
+        local id = data.id
+        if not IsSecret(id) and not id then id = data.currencyID end
+        if IsSecret(id) or not id then return end
+        AppendCurrencyInfo(tooltip, id)
+    end)
 end

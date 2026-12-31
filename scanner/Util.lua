@@ -27,8 +27,9 @@ end
 
 -- Reconstruit l'infobulle d'objet affichée avec l'index à jour.
 function ns.RefreshItemTooltip()
-    if GameTooltip:IsShown() then
+    -- RefreshData garde la source (sac, banque…) et relance les ajouts.
+    if GameTooltip:IsShown() and GameTooltip.RefreshData then
         local _, link = GameTooltip:GetItem()
-        if link then GameTooltip:SetHyperlink(link) end
+        if link then GameTooltip:RefreshData() end
     end
 end

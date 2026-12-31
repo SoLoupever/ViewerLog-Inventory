@@ -35,6 +35,10 @@ local _warbandBankOpen = false
 local _mailOpen        = false
 local _auctionOpen     = false
 
+function ns.IsBankOpen()        return _bankOpen end
+function ns.IsWarbandBankOpen() return _warbandBankOpen end
+function ns.IsMailOpen()        return _mailOpen end
+
 -- Nettoyage : une fois par session (ENTERING_WORLD fire à chaque écran de
 -- chargement).
 local _sessionReady = false
@@ -102,8 +106,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
 
     -- Ouverture du banquier (perso + bataillon simultanés en TWW).
     elseif event == "BANKFRAME_OPENED" then
-        _bankOpen = true
-        ns.ScanBank()
+        -- Banque de bataillon à distance : la banque perso n'est pas lisible.
+        _bankOpen = not (C_Bank and C_Bank.CanViewBank)
+            or C_Bank.CanViewBank(Enum.BankType.Character)
+        if _bankOpen then ns.ScanBank() end
         if C_Bank and C_Bank.FetchBankLockedReason and
            C_Bank.FetchBankLockedReason(Enum.BankType.Account) == nil then
             _warbandBankOpen = true
@@ -113,8 +119,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
         end
 
     elseif event == "BANKFRAME_CLOSED" then
+        if _bankOpen then ns.ScanBank() end
         _bankOpen = false
-        ns.ScanBank()
         _warbandBankOpen = false
 
     -- BAG_UPDATE ne couvre pas toujours les onglets CharacterBankTab.
@@ -141,7 +147,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
     -- Courrier : MAIL_INBOX_UPDATE arrive en rafale (debounce dans le scanner).
     elseif event == "MAIL_SHOW" then
         _mailOpen = true
-        ns.ScanMail()
+        -- Boîte pas encore reçue (0 message) : attendre MAIL_INBOX_UPDATE.
+        if (GetInboxNumItems() or 0) > 0 then ns.ScanMail() end
 
     elseif event == "MAIL_INBOX_UPDATE" then
         if _mailOpen and not ns._isLoggingOut then ns.ScanMail() end

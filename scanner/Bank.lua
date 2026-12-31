@@ -32,6 +32,7 @@ end
 
 -- ── Scan (debounce via ns.RunNextFrame) ───────────────────────────
 local _pendingBankBags = {}
+local _bankFull = false -- un scan complet demandé ne doit pas devenir partiel
 
 local function ExecuteBankScan()
     -- Garde : aucun slot lisible = banque fermée / données pas reçues.
@@ -46,6 +47,7 @@ local function ExecuteBankScan()
     end
     if not anySlots then
         wipe(_pendingBankBags)
+        _bankFull = false
         return
     end
 
@@ -54,10 +56,10 @@ local function ExecuteBankScan()
 
     charData.bank = charData.bank or {}
 
-    -- Bags dirty uniquement ; file vide (appel bare) → scan complet.
-    local scanAll = not next(_pendingBankBags)
-    if scanAll then
+    -- Bags dirty uniquement ; scan complet demandé (ou file vide) → tout.
+    if _bankFull or not next(_pendingBankBags) then
         for _, bag in ipairs(BANK_CONTAINERS) do _pendingBankBags[bag] = true end
+        _bankFull = false
     end
 
     for bag in pairs(_pendingBankBags) do
@@ -75,7 +77,7 @@ function ns.ScanBank(bagID)
     if bagID then
         _pendingBankBags[bagID] = true
     else
-        wipe(_pendingBankBags)
+        _bankFull = true
     end
     ns.RunNextFrame(ExecuteBankScan)
 end

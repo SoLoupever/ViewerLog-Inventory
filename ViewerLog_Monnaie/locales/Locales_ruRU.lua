@@ -4,4 +4,5 @@ local addonName, ns = ...
 ns.locales["ruRU"] = {
     TT_OWNED_BY = "Владелец",
     TT_TOTAL = "Всего",
+    TT_WARBAND = "Отряд",
 }

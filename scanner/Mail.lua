@@ -14,6 +14,9 @@ local ATTACH_MAX = _G.ATTACHMENTS_MAX_RECEIVE or 16
 local DAY_SECONDS = 86400
 
 local function ExecuteMailScan()
+    -- Boîte refermée avant la frame suivante : plus rien de lisible.
+    if not ns.IsMailOpen() then return end
+
     local charData = ns.GetCurrentCharData()
     if not charData then return end
 
@@ -28,7 +31,9 @@ local function ExecuteMailScan()
             for attach = 1, ATTACH_MAX do
                 local _, itemID, _, count = GetInboxItem(index, attach)
                 if itemID then
-                    mail[#mail + 1] = { id = itemID, count = count or 1 }
+                    -- expiresAt : permet à l'index d'ignorer un courrier expiré.
+                    mail[#mail + 1] = { id = itemID, count = count or 1,
+                        expiresAt = daysLeft and math.floor(time() + daysLeft * DAY_SECONDS) or nil }
                 end
             end
         end
@@ -39,6 +44,7 @@ local function ExecuteMailScan()
     end
 
     charData.mail = (#mail > 0) and mail or nil
+    charData.mailScannedAt = time()
     charData.mailExpiresAt = nearestDaysLeft and (time() + nearestDaysLeft * DAY_SECONDS) or nil
 
     ns.InvalidateIndexChar()

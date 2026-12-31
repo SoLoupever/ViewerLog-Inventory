@@ -162,6 +162,12 @@ local function AppendInfo(tooltip, itemID)
     end
 end
 
+-- Midnight : les données d'infobulle peuvent être « secrètes » (illisibles
+-- pour un addon) ; on les ignore.
+local function IsSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value)
+end
+
 -- ── Enregistrement du hook ────────────────────────────────────────
 -- Toujours enregistré tant que l'addon est chargé. Deux niveaux d'arrêt :
 -- masquage doux via le réglage disableTooltip (testé dans AppendInfo),
@@ -170,13 +176,16 @@ end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,
         function(tooltip, data)
-            if data and data.id then AppendInfo(tooltip, data.id) end
+            if not data or IsSecret(data) then return end
+            local id = data.id
+            if IsSecret(id) or not id then return end
+            AppendInfo(tooltip, id)
         end)
 else
     -- Compatibilité versions antérieures.
     GameTooltip:HookScript("OnTooltipSetItem", function(tooltip)
         local _, link = tooltip:GetItem()
-        if link then
+        if not IsSecret(link) and link then
             AppendInfo(tooltip, tonumber(link:match("item:(%d+)")))
         end
     end)

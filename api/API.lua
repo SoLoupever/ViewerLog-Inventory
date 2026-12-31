@@ -39,8 +39,9 @@ end
 -- Scan manuel (/vl scan).
 function ns.ScanItems()
     ns.ScanBags("MANUAL")
-    ns.ScanBank()
-    ns.ScanWarbandBank()
+    -- Banques lisibles seulement ouvertes : sinon on garde l'existant.
+    if ns.IsBankOpen() then ns.ScanBank() end
+    if ns.IsWarbandBankOpen() then ns.ScanWarbandBank() end
 end
 
 pub.GetBags             = ns.GetBags
